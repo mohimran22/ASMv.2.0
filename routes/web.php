@@ -5,6 +5,8 @@ use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Str;
 use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\DashboardController;
+use App\Http\Controllers\DashboardFinanceController;
+use App\Http\Controllers\FinanceTargetController;
 use App\Http\Controllers\AccountingAccountController;
 use App\Http\Controllers\AccountingJournalController;
 use App\Http\Controllers\AccountingPeriodController;
@@ -43,6 +45,13 @@ require __DIR__.'/auth.php';
 Route::get('/dashboard', [DashboardController::class, 'index'])
     ->middleware(['auth', 'verified'])
     ->name('dashboard');
+
+Route::get('/dashboard-finance', [DashboardFinanceController::class, 'index'])
+    ->middleware(['auth'])
+    ->name('dashboard-finance');
+Route::post('/dashboard-finance/target', [FinanceTargetController::class, 'store'])
+    ->middleware(['auth'])
+    ->name('dashboard-finance.target.store');
 
 Route::middleware('auth')->group(function () {
     Route::get('/profile', [ProfileController::class, 'edit'])->name('profile.edit');

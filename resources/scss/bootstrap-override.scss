@@ -21,3 +21,8 @@ $dark:      $aha-black;
 
 // 3. Import Bootstrap setelah override
 @import "bootstrap/scss/bootstrap";
+:root {
+  --df-danger:  #{$danger};
+  --df-primary: #{$primary};
+  --df-dark: #{$dark};
+}
