@@ -148,17 +148,7 @@
         </div>
         <div class="df-ctrl">
             {{-- Filter lisensi: hanya lisensi yang boleh diakses user ini --}}
-            @if ($licenses->count() > 1)
-                <select class="df-chip df-lic" onchange="location.href=this.value" aria-label="Pilih lisensi">
-                    <option value="{{ request()->fullUrlWithQuery(['license_id' => 'all']) }}" @selected(!$licenseId)>Semua lisensi</option>
-                    @foreach ($licenses as $lic)
-                        <option value="{{ request()->fullUrlWithQuery(['license_id' => $lic->id]) }}" @selected($licenseId == $lic->id)>{{ $lic->name }}</option>
-                    @endforeach
-                </select>
-            @else
-                <span class="df-chip df-lic">{{ $licenses->first()?->name ?? '-' }}</span>
-            @endif
-
+            @include('dashboard.finance_license_picker')
             @if ($licenseId)
                 <button type="button" class="df-btn" data-bs-toggle="modal" data-bs-target="#modalTarget">Atur Target</button>
             @else
