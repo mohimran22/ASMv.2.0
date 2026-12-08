@@ -2,38 +2,6 @@
 
 @section('content')
 @php
-    // Susun baris transaksi sekali, dipakai oleh tabel (desktop) dan kartu (mobile)
-    $rows = [];
-    $no = 1;
-    $saldo = 0;
-    $totalDebit = 0;
-    $totalKredit = 0;
-
-    foreach ($journals as $journal) {
-        foreach ($journal->details as $detail) {
-            $debit  = (float) $detail->debit;
-            $kredit = (float) $detail->credit;
-            $saldo += $debit - $kredit;
-            $totalDebit += $debit;
-            $totalKredit += $kredit;
-
-            $rows[] = (object) [
-                'no'          => $no++,
-                'date'        => \Carbon\Carbon::parse($journal->transaction_date),
-                'description' => $detail->description,
-                'code'        => $detail->account->account_code ?? '-',
-                'account'     => $detail->account->account_name ?? '-',
-                'person'      => $detail->person_name,
-                'pic'         => $journal->creator->name ?? null,
-                'debit'       => $debit,
-                'kredit'      => $kredit,
-                'saldo'       => $saldo,
-                'note'        => $journal->description ?? null,
-            ];
-        }
-    }
-
-    $rp = fn ($v) => 'Rp ' . number_format((float) $v, 2, ',', '.');
     $canFilterLicense = auth()->user()->hasRole('Super-Admin')
         || auth()->user()->hasRole('Pemilik Lisensi')
         || auth()->user()->hasRole('Akuntan');
@@ -185,7 +153,7 @@
                     <div class="card h-100">
                         <div class="card-body">
                             <div class="text-muted small text-uppercase">Total Debit (Pemasukan)</div>
-                            <div class="h2 mb-0 text-success text-break">{{ $rp($totalDebit) }}</div>
+                            <div class="h2 mb-0 text-success text-break" id="sumDebit">-</div>
                         </div>
                     </div>
                 </div>
@@ -193,7 +161,7 @@
                     <div class="card h-100">
                         <div class="card-body">
                             <div class="text-muted small text-uppercase">Total Kredit (Pengeluaran)</div>
-                            <div class="h2 mb-0 text-danger text-break">{{ $rp($totalKredit) }}</div>
+                            <div class="h2 mb-0 text-danger text-break" id="sumKredit">-</div>
                         </div>
                     </div>
                 </div>
@@ -201,7 +169,7 @@
                     <div class="card h-100">
                         <div class="card-body">
                             <div class="text-muted small text-uppercase">Saldo</div>
-                            <div class="h2 mb-0 text-break {{ $saldo < 0 ? 'text-danger' : '' }}">{{ $rp($saldo) }}</div>
+                            <div class="h2 mb-0 text-break" id="sumSaldo">-</div>
                         </div>
                     </div>
                 </div>
@@ -217,121 +185,54 @@
                 </div>
             </div>
 
-            @if (count($rows))
-
-                {{-- Tabel (tablet & desktop) --}}
-                <div class="card d-none d-md-block">
-                    <div class="table-responsive">
-                        <table id="kasTable" class="table table-vcenter card-table table-striped">
-                            <thead>
-                                <tr>
-                                    <th>No</th>
-                                    <th>Tanggal</th>
-                                    <th class="desc-column">Deskripsi</th>
-                                    <th class="code-column">Kode Akun</th>
-                                    <th class="account-column">Akun</th>
-                                    <th class="user-column">User</th>
-                                    <th class="user-column">PIC</th>
-                                    <th>Debit (pemasukan)</th>
-                                    <th>Kredit (pengeluaran)</th>
-                                    <th>Saldo</th>
-                                    <th>Keterangan</th>
-                                </tr>
-                            </thead>
-                            <tbody>
-                                @foreach ($rows as $row)
-                                    <tr>
-                                        <td class="text-center">{{ $row->no }}</td>
-                                        <td class="text-nowrap" data-order="{{ $row->date->format('Y-m-d') }}">{{ $row->date->format('d/m/Y') }}</td>
-                                        <td class="desc-column">{{ $row->description ?: '-' }}</td>
-                                        <td class="text-center">{{ $row->code }}</td>
-                                        <td class="account-column">{{ $row->account }}</td>
-                                        <td class="user-column">{{ $row->person ?: '-' }}</td>
-                                        <td>
-                                            @if($row->pic)
-                                                {{ $row->pic }}
-                                            @else
-                                                <small class="fst-italic text-muted">dibuat oleh sistem</small>
-                                            @endif
-                                        </td>
-                                        <td class="amount {{ $row->debit > 0 ? 'text-success' : 'text-muted' }}" data-order="{{ $row->debit }}">{{ $rp($row->debit) }}</td>
-                                        <td class="amount {{ $row->kredit > 0 ? 'text-danger' : 'text-muted' }}" data-order="{{ $row->kredit }}">{{ $rp($row->kredit) }}</td>
-                                        <td class="amount fw-medium {{ $row->saldo < 0 ? 'text-danger' : '' }}" data-order="{{ $row->saldo }}">{{ $rp($row->saldo) }}</td>
-                                        <td>{{ $row->note ?: '-' }}</td>
-                                    </tr>
-                                @endforeach
-                            </tbody>
-                            <tfoot>
-                                <tr class="fw-bold">
-                                    <td colspan="7" class="text-end">TOTAL</td>
-                                    <td class="amount">{{ $rp($totalDebit) }}</td>
-                                    <td class="amount">{{ $rp($totalKredit) }}</td>
-                                    <td class="amount">{{ $rp($saldo) }}</td>
-                                    <td></td>
-                                </tr>
-                            </tfoot>
-                        </table>
-                    </div>
+            {{-- Tabel (tablet & desktop) --}}
+            <div class="card d-none d-md-block">
+                <div class="table-responsive">
+                    <table id="kasTable" class="table table-vcenter card-table table-striped">
+                        <thead>
+                            <tr>
+                                <th>No</th>
+                                <th>Tanggal</th>
+                                <th class="desc-column">Deskripsi</th>
+                                <th class="code-column">Kode Akun</th>
+                                <th class="account-column">Akun</th>
+                                <th class="user-column">User</th>
+                                <th class="user-column">PIC</th>
+                                <th>Debit (pemasukan)</th>
+                                <th>Kredit (pengeluaran)</th>
+                                <th>Saldo</th>
+                                <th>Keterangan</th>
+                            </tr>
+                        </thead>
+                        <tbody></tbody>
+                        <tfoot>
+                            <tr class="fw-bold">
+                                <td></td>
+                                <td class="text-end">TOTAL</td>
+                                <td></td><td></td><td></td><td></td><td></td>
+                                <td class="amount"></td>
+                                <td class="amount"></td>
+                                <td class="amount"></td>
+                                <td></td>
+                            </tr>
+                        </tfoot>
+                    </table>
                 </div>
+            </div>
 
-                {{-- Kartu transaksi (mobile) --}}
-                <div class="d-md-none" id="txn-cards">
-                    @foreach ($rows as $row)
-                        <div class="card mb-2 txn-card"
-                             data-search="{{ strtolower($row->description . ' ' . $row->code . ' ' . $row->account . ' ' . $row->person . ' ' . ($row->pic ?? 'sistem') . ' ' . $row->note) }}">
-                            <div class="card-body py-3">
-                                <div class="d-flex justify-content-between align-items-start gap-2 mb-1">
-                                    <div class="min-w-0">
-                                        <div class="fw-bold text-break">{{ $row->description ?: '-' }}</div>
-                                        <div class="text-muted small text-break">{{ $row->code }} &middot; {{ $row->account }}</div>
-                                    </div>
-                                    <span class="text-muted small text-nowrap">{{ $row->date->format('d/m/Y') }}</span>
-                                </div>
-
-                                <div class="text-muted small mb-2">
-                                    <i class="ti ti-user me-1"></i>{{ $row->person ?: '-' }}
-                                    <span class="mx-1">&middot;</span>
-                                    PIC: {{ $row->pic ?: 'sistem' }}
-                                </div>
-
-                                <div class="row g-2 text-center">
-                                    <div class="col-4">
-                                        <div class="text-muted small">Debit</div>
-                                        <div class="amount-chip small {{ $row->debit > 0 ? 'text-success fw-bold' : 'text-muted' }}">{{ $rp($row->debit) }}</div>
-                                    </div>
-                                    <div class="col-4">
-                                        <div class="text-muted small">Kredit</div>
-                                        <div class="amount-chip small {{ $row->kredit > 0 ? 'text-danger fw-bold' : 'text-muted' }}">{{ $rp($row->kredit) }}</div>
-                                    </div>
-                                    <div class="col-4">
-                                        <div class="text-muted small">Saldo</div>
-                                        <div class="amount-chip small fw-bold {{ $row->saldo < 0 ? 'text-danger' : '' }}">{{ $rp($row->saldo) }}</div>
-                                    </div>
-                                </div>
-
-                                @if($row->note)
-                                    <div class="text-muted small mt-2 text-break"><i class="ti ti-note me-1"></i>{{ $row->note }}</div>
-                                @endif
-                            </div>
-                        </div>
-                    @endforeach
-
-                    <div class="text-center text-muted py-4 d-none" id="txn-empty">Data tidak ditemukan.</div>
-                    <div class="d-grid">
-                        <button type="button" class="btn btn-outline-primary d-none" id="txn-more">
-                            Tampilkan lebih banyak
-                        </button>
-                    </div>
-                </div>
-
-            @else
-                <div class="card">
+            {{-- Kartu transaksi (mobile) --}}
+            <div class="d-md-none">
+                <div id="txn-list"></div>
+                <div class="card d-none" id="txn-empty">
                     <div class="card-body text-center text-muted py-5">
                         <i class="ti ti-receipt-off fs-1 d-block mb-2"></i>
                         Tidak ada transaksi pada filter ini.
                     </div>
                 </div>
-            @endif
+                <div class="d-grid">
+                    <button type="button" class="btn btn-outline-primary d-none" id="txn-more">Tampilkan lebih banyak</button>
+                </div>
+            </div>
 
         </div>
     </div>
@@ -343,8 +244,8 @@
 $(document).ready(function () {
     $('.select2').select2({ width: '100%' });
 
-    // ===== Akun mengikuti lisensi yang dipilih =====
-    const selectedAccount = "{{ request('account_id') }}";
+    // ===== Akun mengikuti lisensi (tidak berubah) =====
+    const selectedAccount = @json(request('account_id'));
 
     function loadAccounts(licenseId, preselect) {
         const $account = $('#account_id');
@@ -361,7 +262,6 @@ $(document).ready(function () {
                 options += '<option value="' + account.id + '">[' + account.account_code + '] ' + account.account_name + '</option>';
             });
             $account.html(options).prop('disabled', false);
-            // Pertahankan akun yang sedang difilter saat halaman dimuat
             if (preselect) $account.val(preselect);
             $account.trigger('change.select2');
         }).fail(function () {
@@ -369,71 +269,143 @@ $(document).ready(function () {
         });
     }
 
-    $('#license_id').on('change', function () {
-        loadAccounts($(this).val(), null);
+    $('#license_id').on('change', function () { loadAccounts($(this).val(), null); });
+    if ($('#license_id').val()) loadAccounts($('#license_id').val(), selectedAccount);
+
+    // ===== Helper =====
+    const fmt = new Intl.NumberFormat('id-ID', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    const rp  = v => 'Rp ' + fmt.format(parseFloat(v) || 0);
+    const num = v => parseFloat(v) || 0;
+    const isMobile = window.matchMedia('(max-width: 767.98px)').matches;
+    const PAGE_SIZE = 10;
+
+    // Filter diambil dari query string yang sudah di-submit, bukan dari isi form saat ini
+    const filters = {
+        license_id: @json(request('license_id')),
+        account_id: @json(request('account_id')),
+        start_date: @json(request('start_date')),
+        end_date:   @json(request('end_date')),
+    };
+
+    // ===== DataTable =====
+    const table = $('#kasTable').DataTable({
+        scrollY: '500px',
+        scrollX: true,
+        scrollCollapse: true,
+        fixedColumns: !isMobile ? { left: 2 } : false,
+        processing: true,
+        serverSide: true,
+        ordering: false, // saldo berjalan hanya bermakna jika urut tanggal
+        responsive: false,
+        pageLength: isMobile ? PAGE_SIZE : 10,
+        dom: 'lrtip',
+        ajax: {
+            url: "{{ route('journals.report') }}",
+            data: d => Object.assign(d, filters),
+        },
+        columns: [
+            { data: null, searchable: false, className: 'text-center',
+              render: (d, t, r, meta) => meta.settings._iDisplayStart + meta.row + 1 },
+            { data: 'transaction_date', searchable: false, className: 'text-nowrap' },
+            { data: 'description', className: 'desc-column', render: d => d || '-' },
+            { data: 'account_code', className: 'text-center' },
+            { data: 'account_name', className: 'account-column' },
+            { data: 'person_name', className: 'user-column', render: d => d || '-' },
+            { data: 'pic', render: d => d || '<small class="fst-italic text-muted">dibuat oleh sistem</small>' },
+            { data: 'debit', searchable: false, className: 'amount',
+              render: d => `<span class="${num(d) > 0 ? 'text-success' : 'text-muted'}">${rp(d)}</span>` },
+            { data: 'credit', searchable: false, className: 'amount',
+              render: d => `<span class="${num(d) > 0 ? 'text-danger' : 'text-muted'}">${rp(d)}</span>` },
+            { data: 'saldo', searchable: false, className: 'amount fw-medium',
+              render: d => `<span class="${num(d) < 0 ? 'text-danger' : ''}">${rp(d)}</span>` },
+            { data: 'keterangan', render: d => d || '-' },
+        ],
+        language: {
+            processing: 'Memuat...',
+            lengthMenu: 'Tampilkan _MENU_ data',
+            info: 'Menampilkan _START_ - _END_ dari _TOTAL_ data',
+            infoEmpty: 'Tidak ada data',
+            infoFiltered: '(difilter dari _MAX_ total data)',
+            zeroRecords: 'Data tidak ditemukan',
+            paginate: { first: 'Awal', last: 'Akhir', next: '›', previous: '‹' }
+        },
+        drawCallback: function () { renderCards(this.api()); },
     });
 
-    // Saat halaman dimuat, sinkronkan daftar akun dengan lisensi terpilih
-    const initialLicenseId = $('#license_id').val();
-    if (initialLicenseId) {
-        loadAccounts(initialLicenseId, selectedAccount);
-    }
+    $(window).on('resize', () => table.columns.adjust().draw(false));
 
-    // ===== DataTable (tablet & desktop) =====
-    let table = null;
-    if ($('#kasTable').length) {
-        table = $('#kasTable').DataTable({
-            pageLength: 25,
-            ordering: true,
-            dom: 'lrtip', // kotak cari bawaan disembunyikan, pakai kotak cari di atas
-            language: {
-                lengthMenu: 'Tampilkan _MENU_ data',
-                info: 'Menampilkan _START_ - _END_ dari _TOTAL_ data',
-                infoEmpty: 'Tidak ada data',
-                infoFiltered: '(difilter dari _MAX_ total data)',
-                zeroRecords: 'Data tidak ditemukan',
-                paginate: { first: 'Awal', last: 'Akhir', next: '›', previous: '‹' }
-            }
-        });
-        $(window).on('resize', function () { table.columns.adjust(); });
-    }
+    // ===== Ringkasan + footer =====
+    table.on('xhr', function (e, settings, json) {
+        if (!json) return;
 
-    // ===== Kartu transaksi (mobile): cari + tampilkan bertahap =====
-    const PAGE_SIZE = 20;
-    let visibleLimit = PAGE_SIZE;
-    const $cards = $('.txn-card');
-    const $more = $('#txn-more');
-    const $empty = $('#txn-empty');
+        // Kartu ringkasan
+        $('#sumDebit').text(rp(json.total_debit));
+        $('#sumKredit').text(rp(json.total_kredit));
+        $('#sumSaldo').text(rp(json.total_saldo)).toggleClass('text-danger', json.total_saldo < 0);
 
-    function renderCards() {
-        const q = ($('#searchInput').val() || '').toLowerCase().trim();
-        let matched = 0;
-        let shown = 0;
-
-        $cards.each(function () {
-            const isMatch = !q || String($(this).data('search')).indexOf(q) !== -1;
-            if (isMatch) matched++;
-            const show = isMatch && matched <= visibleLimit;
-            $(this).toggleClass('d-none', !show);
-            if (show) shown++;
-        });
-
-        $more.toggleClass('d-none', matched <= visibleLimit);
-        $empty.toggleClass('d-none', matched !== 0);
-    }
-
-    $more.on('click', function () {
-        visibleLimit += PAGE_SIZE;
-        renderCards();
+        // Footer tabel
+        $(table.column(7).footer()).text(rp(json.total_debit));
+        $(table.column(8).footer()).text(rp(json.total_kredit));
+        $(table.column(9).footer()).text(rp(json.total_saldo));
     });
 
-    if ($cards.length) renderCards();
+    // ===== Kartu mobile (digambar dari data halaman aktif) =====
+    function renderCards(api) {
+        const rows = api.rows({ page: 'current' }).data().toArray();
+        const info = api.page.info();
 
-    // ===== Kotak cari (berlaku untuk tabel dan kartu) =====
+        const html = rows.map(r => `
+            <div class="card mb-2">
+                <div class="card-body py-3">
+                    <div class="d-flex justify-content-between align-items-start gap-2 mb-1">
+                        <div class="min-w-0">
+                            <div class="fw-bold text-break">${r.description || '-'}</div>
+                            <div class="text-muted small text-break">${r.account_code} &middot; ${r.account_name}</div>
+                        </div>
+                        <span class="text-muted small text-nowrap">${r.transaction_date}</span>
+                    </div>
+                    <div class="text-muted small mb-2">
+                        <i class="ti ti-user me-1"></i>${r.person_name || '-'}
+                        <span class="mx-1">&middot;</span> PIC: ${r.pic || 'sistem'}
+                    </div>
+                    <div class="row g-2 text-center">
+                        <div class="col-4">
+                            <div class="text-muted small">Debit</div>
+                            <div class="amount-chip small ${num(r.debit) > 0 ? 'text-success fw-bold' : 'text-muted'}">${rp(r.debit)}</div>
+                        </div>
+                        <div class="col-4">
+                            <div class="text-muted small">Kredit</div>
+                            <div class="amount-chip small ${num(r.credit) > 0 ? 'text-danger fw-bold' : 'text-muted'}">${rp(r.credit)}</div>
+                        </div>
+                        <div class="col-4">
+                            <div class="text-muted small">Saldo</div>
+                            <div class="amount-chip small fw-bold ${num(r.saldo) < 0 ? 'text-danger' : ''}">${rp(r.saldo)}</div>
+                        </div>
+                    </div>
+                    ${r.keterangan ? `<div class="text-muted small mt-2 text-break"><i class="ti ti-note me-1"></i>${r.keterangan}</div>` : ''}
+                </div>
+            </div>`).join('');
+
+        $('#txn-list').html(html);
+        $('#txn-empty').toggleClass('d-none', rows.length > 0);
+        $('#txn-more').toggleClass('d-none', info.end >= info.recordsDisplay)
+                      .prop('disabled', false).text('Tampilkan lebih banyak');
+    }
+
+    $('#txn-more').on('click', function () {
+        $(this).prop('disabled', true).text('Memuat...');
+        table.page.len(table.page.len() + PAGE_SIZE).draw(false);
+    });
+
+    // ===== Kotak cari (debounce supaya tidak request setiap ketikan) =====
+    let searchTimer;
     $('#searchInput').on('input', function () {
-        if (table) table.search(this.value).draw();
-        visibleLimit = PAGE_SIZE;
-        if ($cards.length) renderCards();
+        clearTimeout(searchTimer);
+        const value = this.value;
+        searchTimer = setTimeout(() => {
+            if (isMobile) table.page.len(PAGE_SIZE);
+            table.search(value).draw();
+        }, 400);
     });
 });
 </script>

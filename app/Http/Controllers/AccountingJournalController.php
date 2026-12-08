@@ -24,7 +24,6 @@ use Barryvdh\DomPDF\Facade\Pdf;
 use Carbon\Carbon;
 use Yajra\DataTables\Facades\DataTables;
 
-
 class AccountingJournalController extends Controller
 {
     public function index(Request $request)
@@ -451,8 +450,115 @@ public function store(StoreAccountingJournalRequest $request)
             'message' => 'Jurnal berhasil dihapus.'
         ]);
     }
+    private function allowedLicenses($user)
+{
+    if ($user->hasRole('Super-Admin')) {
+        return License::all();
+    }
 
-    public function report(Request $request)
+    if ($user->hasRole('Pemilik Lisensi')) {
+        $licenses = $user->licenses ?? collect();
+    } elseif ($user->hasRole('Akuntan')) {
+        $licenses = $user->employee?->licenses ?? collect();
+    } else {
+        abort(403, 'Role tidak diizinkan.');
+    }
+
+    if ($licenses->isEmpty()) {
+        abort(403, 'Lisensi tidak ditemukan.');
+    }
+
+    return $licenses;
+}
+public function report(Request $request)
+{
+    $user       = Auth::user();
+    $licenses   = $this->allowedLicenses($user);
+    $licenseIds = $licenses->pluck('id');
+
+    $accountId       = $request->input('account_id');
+    $startDate       = $request->input('start_date');
+    $endDate         = $request->input('end_date');
+    $licenseFilterId = $request->input('license_id');
+
+    // Lisensi yang dipilih harus milik user (Super-Admin otomatis lolos karena dapat semua)
+    if ($licenseFilterId && ! $licenseIds->contains($licenseFilterId)) {
+        abort(403, 'Lisensi tidak valid.');
+    }
+    $scopeIds = $licenseFilterId ? [$licenseFilterId] : $licenseIds->all();
+
+    if ($request->ajax()) {
+        $uuidRegex = '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$';
+
+        $personNameSql = "
+            CASE
+                WHEN a.account_code IN ('K 0026','K 0027','K 0031','K 0032')
+                    THEN CASE WHEN d.person ~* '{$uuidRegex}' THEN COALESCE(pu.name, '-') ELSE d.person END
+                WHEN a.person_type = 'student'
+                    THEN CASE WHEN d.person ~* '{$uuidRegex}' THEN ps.fullname ELSE d.person END
+                WHEN a.person_type = 'employee'
+                    THEN CASE WHEN d.person ~* '{$uuidRegex}' THEN pe.fullname ELSE d.person END
+                WHEN a.person_type = 'licenseholder'
+                    THEN CASE WHEN d.person ~* '{$uuidRegex}' THEN plh.fullname ELSE d.person END
+                WHEN a.person_type = 'license'
+                    THEN CASE WHEN d.person ~* '{$uuidRegex}' THEN pl.name ELSE d.person END
+                ELSE d.person
+            END
+        ";
+
+        $base = DB::table('accounting_journal_details as d')
+            ->join('accounting_journals as j', 'j.id', '=', 'd.journal_id')
+            ->join('accounting_accounts as a', 'a.id', '=', 'd.account_id')
+            ->leftJoin('users as u', 'u.id', '=', 'j.created_by')
+            // akun otomatis pusat → users
+            ->leftJoin('users as pu', fn($q) => $q->on(DB::raw('pu.id::text'), '=', 'd.person')
+                ->whereIn('a.account_code', ['K 0026', 'K 0027', 'K 0031', 'K 0032']))
+            ->leftJoin('students as ps', fn($q) => $q->on(DB::raw('ps.id::text'), '=', 'd.person')->where('a.person_type', 'student'))
+            ->leftJoin('employees as pe', fn($q) => $q->on(DB::raw('pe.id::text'), '=', 'd.person')->where('a.person_type', 'employee'))
+            ->leftJoin('license_holders as plh', fn($q) => $q->on(DB::raw('plh.id::text'), '=', 'd.person')->where('a.person_type', 'licenseholder'))
+            ->leftJoin('licenses as pl', fn($q) => $q->on(DB::raw('pl.id::text'), '=', 'd.person')->where('a.person_type', 'license'))
+            ->whereIn('j.license_id', $scopeIds)
+            ->whereIn('j.license_id', $scopeIds)
+            ->when($accountId, fn($q) => $q->where('d.account_id', $accountId))
+            ->when($startDate, fn($q) => $q->whereDate('j.transaction_date', '>=', $startDate))
+            ->when($endDate, fn($q) => $q->whereDate('j.transaction_date', '<=', $endDate))
+            ->selectRaw("
+                d.id,
+                j.transaction_date,
+                d.description,
+                a.account_code,
+                a.account_name,
+                {$personNameSql} as person_name,
+                u.name as pic,
+                d.debit,
+                d.credit,
+                j.description as keterangan,
+                SUM(d.debit - d.credit) OVER (ORDER BY j.transaction_date, j.id, d.id) as saldo
+            ");
+
+        $totals = DB::query()->fromSub($base, 't')
+            ->selectRaw('COALESCE(SUM(debit),0) as total_debit, COALESCE(SUM(credit),0) as total_kredit')
+            ->first();
+
+        return DataTables::query(DB::query()->fromSub($base, 't'))
+            ->editColumn('transaction_date', fn($r) => \Carbon\Carbon::parse($r->transaction_date)->format('d/m/Y'))
+            ->with([
+                'total_debit'  => (float) $totals->total_debit,
+                'total_kredit' => (float) $totals->total_kredit,
+                'total_saldo'  => (float) $totals->total_debit - (float) $totals->total_kredit,
+            ])
+            ->make(true);
+    }
+
+    $accounts = AccountingAccount::where('is_parent', false)
+        ->where('is_active', true)
+        ->whereIn('license_id', $scopeIds)
+        ->orderBy('account_code')
+        ->get();
+
+    return view('journals.report', compact('accounts', 'licenses', 'licenseFilterId', 'accountId', 'startDate', 'endDate'));
+}
+    public function report1(Request $request)
 {
     $user = Auth::user();
     
@@ -769,7 +875,6 @@ public function exportLedgerPdf(Request $request)
 
     return $pdf->stream('Buku Besar '.$startDate.'_to_'.$endDate.'.pdf');
 }
-
 
 public function trialBalance(Request $request)
 {
